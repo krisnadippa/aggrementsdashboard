@@ -18,6 +18,7 @@ export default function HistoryPage() {
   const [records, setRecords] = useState<TransactionRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<TransactionRecord | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
   
   // Search and Pagination States
   const [searchQuery, setSearchQuery] = useState('');
@@ -92,6 +93,70 @@ export default function HistoryPage() {
     }
   };
 
+  const handleExportExcel = async () => {
+    try {
+      setIsExporting(true);
+
+      // Fetch all invoice records from DB
+      const res = await fetch('/api/sign-data?all=true');
+      if (!res.ok) {
+        throw new Error('Gagal mengambil data dari server');
+      }
+
+      const { list } = await res.json();
+      if (!list || list.length === 0) {
+        alert('Tidak ada data invoice untuk diunduh.');
+        return;
+      }
+
+      // Dynamically import xlsx for client-side download without bundling overhead
+      const XLSX = await import('xlsx');
+
+      // Filter fields: ID Invoice, Nama Customer, No Telepon
+      const rows = [
+        ['ID Invoice', 'Nama Customer', 'No Telepon'],
+        ...list.map((item: any) => {
+          const idInvoice = item.data?.invoiceNumber || (item.id ? `INV-${item.id.toUpperCase()}` : '—');
+          const customerName = item.data?.renterName || item.renterName || '—';
+          const phone = item.data?.phone || item.phone || '—';
+          return [idInvoice, customerName, phone];
+        })
+      ];
+
+      // Convert array of arrays to worksheet
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+
+      // Ensure phone numbers (Column C, index 2) are explicitly formatted as text to preserve leading zeros
+      const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+      for (let R = 1; R <= range.e.r; ++R) {
+        const cellRef = XLSX.utils.encode_cell({ r: R, c: 2 });
+        if (ws[cellRef]) {
+          ws[cellRef].t = 's';
+          ws[cellRef].z = '@';
+        }
+      }
+
+      // Set clean column widths
+      ws['!cols'] = [
+        { wch: 25 }, // ID Invoice
+        { wch: 32 }, // Nama Customer
+        { wch: 22 }, // No Telepon
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Daftar Invoice');
+
+      // Filename format: Daftar_Invoice_YYYY-MM-DD.xlsx
+      const dateStr = new Date().toISOString().split('T')[0];
+      XLSX.writeFile(wb, `Daftar_Invoice_${dateStr}.xlsx`);
+    } catch (err: any) {
+      console.error('Error exporting to Excel:', err);
+      alert('Terjadi kesalahan saat mengunduh data Excel: ' + (err.message || ''));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const totalPages = Math.ceil(totalRecords / itemsPerPage);
   const paginatedRecords = records;
 
@@ -129,9 +194,48 @@ export default function HistoryPage() {
                 Menampilkan daftar invoice dan perjanjian sewa yang tersimpan di database.
               </p>
             </div>
-            <Link href="/" className="btn btn-primary no-print" id="new-transaction-btn">
-              + Transaksi Baru
-            </Link>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                disabled={isExporting}
+                className="btn btn-outline no-print"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  borderColor: '#16a34a',
+                  color: '#16a34a',
+                  background: 'var(--bg-card)',
+                  cursor: isExporting ? 'not-allowed' : 'pointer',
+                  opacity: isExporting ? 0.7 : 1,
+                  fontWeight: 600,
+                  fontSize: '0.875rem',
+                  padding: '0.5rem 1rem',
+                  borderRadius: 'var(--radius)'
+                }}
+                title="Download semua list invoice dalam format Excel (.xlsx)"
+              >
+                {isExporting ? (
+                  <svg className="animate-spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ animation: 'spin 1s linear infinite' }}>
+                    <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
+                    <path d="M12 2a10 10 0 0 1 10 10" />
+                  </svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <path d="M8 13h8"></path>
+                    <path d="M8 17h8"></path>
+                    <path d="M10 9h4"></path>
+                  </svg>
+                )}
+                <span>{isExporting ? 'Mengunduh...' : 'Download Excel'}</span>
+              </button>
+              <Link href="/" className="btn btn-primary no-print" id="new-transaction-btn">
+                + Transaksi Baru
+              </Link>
+            </div>
           </div>
 
           {loaded && records.length > 0 && (

@@ -218,6 +218,7 @@ export async function GET(req: NextRequest) {
     }
 
     const id = req.nextUrl.searchParams.get('id');
+    const isAll = req.nextUrl.searchParams.get('all') === 'true';
     let search = req.nextUrl.searchParams.get('search') || '';
     if (search.length > 100) {
       search = search.substring(0, 100);
@@ -230,7 +231,7 @@ export async function GET(req: NextRequest) {
     
     const offset = (page - 1) * limit;
     
-    // If no ID is specified, return all active records (for the admin monitoring list)
+    // If no ID is specified, return active records (for the admin monitoring list or export)
     if (!id) {
       if (!(await checkAdminAuth(req))) {
         return NextResponse.json({ error: 'Unauthorized: Authentication required' }, { status: 401 });
@@ -238,7 +239,54 @@ export async function GET(req: NextRequest) {
       let rows;
       let total = 0;
 
-      if (search.trim()) {
+      if (isAll) {
+        // Return all records (e.g. for Excel export)
+        if (search.trim()) {
+          const queryTerm = `%${search.trim().toLowerCase()}%`;
+          rows = await sql`
+            SELECT 
+              id, 
+              created_at, 
+              expires_at,
+              data->>'renterName' as renter_name,
+              data->>'phone' as phone,
+              data->>'vehicleName' as vehicle_name,
+              data->>'policeNumber' as police_number,
+              data->>'totalCharge' as total_charge,
+              data->>'signatureRental' as signature_rental,
+              data->>'signatureRenter' as signature_renter,
+              data->>'invoiceNumber' as invoice_number,
+              data->>'dashboardVersion' as dashboard_version
+            FROM rental_contracts 
+            WHERE (
+                LOWER(data->>'renterName') LIKE ${queryTerm}
+                OR LOWER(data->>'vehicleName') LIKE ${queryTerm}
+                OR LOWER(data->>'policeNumber') LIKE ${queryTerm}
+                OR LOWER(data->>'invoiceNumber') LIKE ${queryTerm}
+              )
+            ORDER BY created_at DESC
+          `;
+        } else {
+          rows = await sql`
+            SELECT 
+              id, 
+              created_at, 
+              expires_at,
+              data->>'renterName' as renter_name,
+              data->>'phone' as phone,
+              data->>'vehicleName' as vehicle_name,
+              data->>'policeNumber' as police_number,
+              data->>'totalCharge' as total_charge,
+              data->>'signatureRental' as signature_rental,
+              data->>'signatureRenter' as signature_renter,
+              data->>'invoiceNumber' as invoice_number,
+              data->>'dashboardVersion' as dashboard_version
+            FROM rental_contracts 
+            ORDER BY created_at DESC
+          `;
+        }
+        total = rows.length;
+      } else if (search.trim()) {
         const queryTerm = `%${search.trim().toLowerCase()}%`;
         const [rowsResult, countResult] = await Promise.all([
           sql`
@@ -247,6 +295,7 @@ export async function GET(req: NextRequest) {
               created_at, 
               expires_at,
               data->>'renterName' as renter_name,
+              data->>'phone' as phone,
               data->>'vehicleName' as vehicle_name,
               data->>'policeNumber' as police_number,
               data->>'totalCharge' as total_charge,
@@ -285,6 +334,7 @@ export async function GET(req: NextRequest) {
               created_at, 
               expires_at,
               data->>'renterName' as renter_name,
+              data->>'phone' as phone,
               data->>'vehicleName' as vehicle_name,
               data->>'policeNumber' as police_number,
               data->>'totalCharge' as total_charge,
@@ -308,6 +358,7 @@ export async function GET(req: NextRequest) {
       const list = rows.map((row) => ({
         id: row.id,
         renterName: row.renter_name || '',
+        phone: row.phone || '',
         vehicleName: row.vehicle_name || '',
         policeNumber: row.police_number || '',
         createdAt: row.created_at,
@@ -315,6 +366,7 @@ export async function GET(req: NextRequest) {
         isSigned: !!row.signature_renter,
         data: {
           renterName: row.renter_name || '',
+          phone: row.phone || '',
           vehicleName: row.vehicle_name || '',
           policeNumber: row.police_number || '',
           totalCharge: Number(row.total_charge || 0),
