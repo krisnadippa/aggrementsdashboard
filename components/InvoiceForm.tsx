@@ -139,11 +139,6 @@ const SectionIcons = {
 export default function InvoiceForm({ onSubmit, prefillData }: InvoiceFormProps) {
   const router = useRouter();
   const [form, setForm] = useState<RentalFormData>(emptyForm());
-  const [today, setToday] = useState<string>('');
-
-  useEffect(() => {
-    setToday(new Date().toISOString().slice(0, 10));
-  }, []);
 
   useEffect(() => {
     if (prefillData) {
@@ -419,7 +414,7 @@ export default function InvoiceForm({ onSubmit, prefillData }: InvoiceFormProps)
                 <label htmlFor="startDate" className="form-label-custom">TANGGAL & WAKTU MULAI <span className="req">*</span></label>
                 <div className="datetime-split">
                   <input type="date" className="form-input-custom-date" required
-                    value={form.startDate} min={today} onChange={(e) => set('startDate', e.target.value)} />
+                    value={form.startDate} onChange={(e) => set('startDate', e.target.value)} />
                   <input type="time" className="form-input-custom-time"
                     value={form.startTime} onChange={(e) => set('startTime', e.target.value)} />
                 </div>
@@ -428,7 +423,7 @@ export default function InvoiceForm({ onSubmit, prefillData }: InvoiceFormProps)
                 <label htmlFor="endDate" className="form-label-custom">TANGGAL & WAKTU KEMBALI <span className="req">*</span></label>
                 <div className="datetime-split">
                   <input type="date" className="form-input-custom-date" required
-                    value={form.endDate} min={form.startDate || today} onChange={(e) => set('endDate', e.target.value)} />
+                    value={form.endDate} min={form.startDate || undefined} onChange={(e) => set('endDate', e.target.value)} />
                   <input type="time" className="form-input-custom-time"
                     value={form.endTime} onChange={(e) => set('endTime', e.target.value)} />
                 </div>
